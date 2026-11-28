@@ -38,6 +38,8 @@ a:hover {
   --accent-contrast: #ffffff;
   --dashed: #d8d0c4;
   --switch-track: #efe9e0;
+  --weight-up: rgba(232, 140, 40, 0.2);
+  --weight-down: rgba(60, 130, 230, 0.16);
 }
 
 [data-theme="dark"] {
@@ -50,6 +52,8 @@ a:hover {
   --accent-contrast: #18140f;
   --dashed: #3a3226;
   --switch-track: #24201a;
+  --weight-up: rgba(240, 150, 50, 0.24);
+  --weight-down: rgba(90, 150, 255, 0.22);
 }
 
 .app-root {
