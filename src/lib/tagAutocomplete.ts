@@ -34,7 +34,23 @@ export type TagMatch = {
   count: number;
   /** The alias that matched, if any. */
   alias: string;
+  /**
+   * "prefix": an action prefix (source#, target#, mutual#), inserted with no
+   * comma so a tag can follow; "partner": completes another character's
+   * action tag (source#hug there → target#hug here).
+   */
+  kind?: "prefix" | "partner";
 };
+
+/**
+ * NovelAI's action tags for interactions between characters: the character
+ * doing it gets `source#hug`, the one it's done to `target#hug`, and both get
+ * `mutual#holding hands` when they do it together.
+ */
+export const ACTION_PREFIXES = ["source#", "target#", "mutual#"] as const;
+const ACTION = /^(source|target|mutual)#/;
+/** Typed letters before an action prefix is offered ("tar" → target#), so "so" still means solo. */
+const PREFIX_MIN = 3;
 
 export const normalize = (text: string) => text.replace(/_/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -191,23 +207,86 @@ export function tagsIn(text: string): Set<string> {
   return out;
 }
 
+/** The action tags (source#…, target#…, mutual#…) in a prompt, lower case, in order. */
+export function actionTagsIn(text: string): string[] {
+  return [...tagsIn(text)].filter((t) => ACTION.test(t) && t.length > t.indexOf("#") + 1);
+}
+
+/**
+ * The action tags that would complete other characters' ones in a character
+ * whose prompt is `own`: target#x for their source#x, source#x for their
+ * target#x, mutual#x for their mutual#x. Ones `own` already has are left out.
+ */
+export function partnerTags(others: string[], own: string): string[] {
+  const have = tagsIn(own);
+  const out: string[] = [];
+  for (const other of others) {
+    for (const t of actionTagsIn(other)) {
+      const hash = t.indexOf("#");
+      const kind = t.slice(0, hash);
+      const partner = kind === "source" ? "target" : kind === "target" ? "source" : "mutual";
+      const tag = `${partner}#${t.slice(hash + 1)}`;
+      if (!have.has(tag) && !out.includes(tag)) out.push(tag);
+    }
+  }
+  return out;
+}
+
 /**
  * Suggestions for the tag being typed: the stretch since the last comma first
  * ("school un" → school uniform), then what follows a sentence end. Null when
  * nothing matches.
+ *
+ * `others` are the other prompt boxes' texts (the other characters): their
+ * action tags are offered first, completed for this one. After an action
+ * prefix ("source#hu") the tag after it is completed and the prefix kept;
+ * typing the start of a prefix ("tar") offers the prefix.
  */
 export function findSuggestions(
   index: TagIndex,
   text: string,
   cursor: number,
   force = false,
+  others: string[] = [],
+  /** Offer the action prefixes themselves (character prompts). */
+  offerPrefixes = others.length > 0,
 ): { start: number; end: number; matches: TagMatch[] } | null {
   const [segStart, end] = currentToken(text, cursor);
   const minimum = force ? 1 : MIN_QUERY;
+  const partners = partnerTags(others, text.slice(0, segStart) + text.slice(end));
   for (const start of wordStarts(text, segStart, cursor)) {
     const query = normalize(text.slice(start, cursor));
-    if (query.length < minimum) break;
-    const matches = index.search(query, tagsIn(text.slice(0, start) + text.slice(end)), minimum);
+    const first = start === segStart;
+    // Ctrl+Space on an empty tag still offers the other characters' action tags.
+    if (query.length < minimum && !(force && first && partners.length > 0)) break;
+    const exclude = tagsIn(text.slice(0, start) + text.slice(end));
+    const out: TagMatch[] = [];
+    if (first) {
+      for (const p of partners) {
+        const tag = p.slice(p.indexOf("#") + 1);
+        if (!query || p.startsWith(query) || (query.length >= MIN_QUERY && tag.startsWith(query)))
+          out.push({ name: p, category: "action", count: 0, alias: "", kind: "partner" });
+      }
+    }
+    const action = ACTION.exec(query);
+    if (action) {
+      // "source#hu": complete the tag after the prefix, keeping the prefix.
+      const prefix = action[0];
+      const rest = query.slice(prefix.length);
+      if (rest.length >= 1) {
+        const taken = new Set([...exclude].filter((t) => t.startsWith(prefix)).map((t) => t.slice(prefix.length)));
+        for (const m of index.search(rest, taken, 1)) out.push({ ...m, name: prefix + m.name });
+      }
+    } else {
+      if (offerPrefixes && query.length >= PREFIX_MIN) {
+        for (const p of ACTION_PREFIXES) {
+          if (p.startsWith(query)) out.push({ name: p, category: "action", count: 0, alias: "", kind: "prefix" });
+        }
+      }
+      if (query.length >= minimum) out.push(...index.search(query, exclude, minimum));
+    }
+    const seen = new Set<string>();
+    const matches = out.filter((m) => !seen.has(m.name) && seen.add(m.name)).slice(0, MAX_RESULTS);
     if (matches.length > 0) return { start, end, matches };
   }
   return null;
@@ -220,6 +299,8 @@ export function findSuggestions(
 export function applyCompletion(text: string, start: number, end: number, tag: string): [string, number] {
   const before = text.slice(0, start);
   let after = text.slice(end);
+  // An action prefix waits for its tag: no comma.
+  if ((ACTION_PREFIXES as readonly string[]).includes(tag)) return [before + tag + after, before.length + tag.length];
   let insert: string;
   if (after.replace(/[ \t]/g, "") === "") {
     insert = `${tag}, `;

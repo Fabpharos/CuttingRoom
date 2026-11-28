@@ -46,6 +46,16 @@ for (const file of tests) {
     format: "esm",
     outfile: dest,
     logLevel: "error",
+    // Vite's "file?url" imports (e.g. the tag list) become an empty URL.
+    plugins: [
+      {
+        name: "url-stub",
+        setup(b) {
+          b.onResolve({ filter: /\?url$/ }, (a) => ({ path: a.path, namespace: "url-stub" }));
+          b.onLoad({ filter: /.*/, namespace: "url-stub" }, () => ({ contents: 'export default "";', loader: "js" }));
+        },
+      },
+    ],
     alias: {
       "@tauri-apps/api/core": stub,
       "@tauri-apps/api/event": stub,

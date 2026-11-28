@@ -17,6 +17,7 @@ const CATEGORY_COLOURS: Record<string, string> = {
   artist: "#c0604a",
   meta: "#c9963a",
   nai: "#4f9e98",
+  action: "#d08a3e",
 };
 const CATEGORY_NAMES: Record<string, string> = {
   general: "General tag",
@@ -25,6 +26,7 @@ const CATEGORY_NAMES: Record<string, string> = {
   artist: "Artist",
   meta: "Meta tag",
   nai: "NovelAI quality/aesthetic tag",
+  action: "NovelAI action tag: source# for who does it, target# for who it's done to, mutual# for both",
 };
 
 const MAX_ROWS = 10;
@@ -90,7 +92,8 @@ function insertText(el: HTMLTextAreaElement, start: number, end: number, text: s
 
 /**
  * Danbooru tag suggestions under the caret, for every `<textarea data-tags>`
- * inside `root`. Typing opens them; Up/Down (Page Up/Down) choose, Tab or
+ * inside `root`. Boxes also marked `data-character` (character prompts) get
+ * NovelAI's action prefixes and the other characters' action tags, completed. Typing opens them; Up/Down (Page Up/Down) choose, Tab or
  * Enter inserts, Escape closes, a click inserts, Ctrl+Space opens them on
  * demand. Text the user didn't accept is never changed.
  */
@@ -136,7 +139,13 @@ export default function TagSuggestions({ root, active }: { root: React.RefObject
         setOpen(null);
         return;
       }
-      const found = findSuggestions(idx, el.value, el.selectionStart, force);
+      // Action tags (source#, target#, mutual#) are for character prompts
+      // (data-character): the other characters' ones are offered completed.
+      const isCharacter = el.dataset.character !== undefined;
+      const others = isCharacter
+        ? [...host!.querySelectorAll<HTMLTextAreaElement>("textarea[data-character]")].filter((t) => t !== el).map((t) => t.value)
+        : [];
+      const found = findSuggestions(idx, el.value, el.selectionStart, force, others, isCharacter);
       if (!found) {
         setOpen(null);
         return;
@@ -162,6 +171,11 @@ export default function TagSuggestions({ root, active }: { root: React.RefObject
       // Trailing spaces at the very end are replaced along with the tag.
       const replaceEnd = /^[ \t]*$/.test(old.slice(cur.end)) ? old.length : cur.end;
       insertText(cur.el, cur.start, replaceEnd, next.slice(cur.start, cursor));
+      // After an action prefix, go straight on to its tag.
+      if (m.kind === "prefix") {
+        const el = cur.el;
+        setTimeout(() => update(el, true, true), 0);
+      }
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -280,7 +294,11 @@ export default function TagSuggestions({ root, active }: { root: React.RefObject
             key={m.name}
             role="option"
             aria-selected={i === open.active}
-            title={`${CATEGORY_NAMES[m.category] ?? m.category}${m.count ? `, ${m.count.toLocaleString()} Danbooru posts` : ""}`}
+            title={
+              m.kind === "partner"
+                ? `Completes another character's action tag (${m.name.startsWith("mutual#") ? "both do it" : m.name.startsWith("target#") ? "this one receives it" : "this one does it"})`
+                : `${CATEGORY_NAMES[m.category] ?? m.category}${m.count ? `, ${m.count.toLocaleString()} Danbooru posts` : ""}`
+            }
             onClick={() => acceptRef.current(i)}
             onMouseMove={() => i !== open.active && setOpen({ ...open, active: i })}
             style={{
@@ -308,7 +326,7 @@ export default function TagSuggestions({ root, active }: { root: React.RefObject
               {m.name}
             </span>
             <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: "var(--muted)" }}>
-              {formatCount(m.count)}
+              {m.kind === "partner" ? "pairs" : m.kind === "prefix" ? "action" : formatCount(m.count)}
             </span>
           </div>
         ))}
