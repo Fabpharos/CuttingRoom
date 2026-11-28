@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildImportPlan, type ImportedSettings } from "./novelai";
+import { buildImportPlan, skippedPart, type ImportedSettings } from "./novelai";
 
 const settings = (seed: number | null): ImportedSettings => ({
   prompt: "1girl, beach",
@@ -31,4 +31,13 @@ test("no seed, or one outside NovelAI's range, leaves Seed alone", () => {
   const big = buildImportPlan(settings(2 ** 40));
   assert.equal(big.values.seed, undefined);
   assert.ok(big.skipped.some((x) => x.startsWith("Seed")));
+});
+
+test("every imported item belongs to a tickbox", () => {
+  const plan = buildImportPlan({ ...settings(5), characters: ["girl"], characterNegatives: [""], width: 832, height: 1216, steps: 28, scale: 5 });
+  assert.ok(plan.applied.every((a) => a.part !== undefined));
+  assert.equal(plan.applied.find((a) => a.label === "Steps")?.part, "settings");
+  assert.equal(skippedPart("Seed 99: outside"), "seed");
+  assert.equal(skippedPart("Characters: V4 takes 6"), "characters");
+  assert.equal(skippedPart("Resolution: 4000×4000"), "settings");
 });

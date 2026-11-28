@@ -33,7 +33,7 @@ export const SYNTAX_HELP: Record<SyntaxKey, HelpLine> = {
     text: "In a prompt file: this line is picked 3 times as often as a line with no weight (random mode only).",
   },
   "0.6~1.4::tag::": { syntax: "0.6~1.4::tag::", text: "A random strength between 0.6 and 1.4 for each image. Works on groups too." },
-  "1.2::tag::": { syntax: "1.2::tag::", text: "NovelAI's normal tag strength. Ctrl + / Ctrl − raise or lower it by 0.1 for the selection, or the tag or sentence at the cursor; weighted text is tinted orange (above 1) or blue (below)." },
+  "1.2::tag::": { syntax: "1.2::tag::", text: "NovelAI's normal tag strength. Ctrl+Up / Ctrl+Down raise or lower it by 0.1 for the selection, or the tag or sentence at the cursor; weighted text is tinted orange (above 1) or blue (below)." },
   "$c1$": { syntax: "$c1$", text: "The name of the card in character slot 1 (c1–c22 on V5, c1–c6 on V4/V4.5)." },
   "$c1 has tag: tags$": { syntax: "$c1 has male: shorts$", text: "Adds the tags only if character 1 has that tag." },
   "$c1 lacks tag: tags$": { syntax: "$c1 lacks glasses: …$", text: "Adds the tags only if character 1 doesn't have that tag." },
