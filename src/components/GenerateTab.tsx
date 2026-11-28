@@ -1475,7 +1475,9 @@ export default function GenerateTab({
       model,
     );
     plan.applied.unshift({ label: "Saved prompt", value: saved.name });
+    // A saved prompt's seed is only shown; it doesn't fill in Seed.
     plan.skipped = plan.skipped.filter((x) => !x.startsWith("Seed"));
+    plan.applied = plan.applied.filter((x) => x.label !== "Seed");
     if (s.seed !== null) plan.applied.push({ label: "Seed", value: `${s.seed} (not set; type it into Seed to reuse it)` });
     setShowSavedPrompts(false);
     setPendingSnapshot(s);
@@ -1573,6 +1575,7 @@ export default function GenerateTab({
     if (v.sampler !== undefined) setSampler(v.sampler);
     if (v.noiseSchedule !== undefined) setNoiseSchedule(v.noiseSchedule);
     if (v.varietyPlus !== undefined) setVarietyPlus(v.varietyPlus);
+    if (v.seed !== undefined) setFixedSeed(v.seed);
     setPrompt(v.prompt);
     setNegativePrompt(v.negativePrompt);
     setCharacters(v.characters);

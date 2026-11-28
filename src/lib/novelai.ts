@@ -375,6 +375,8 @@ export type FormValues = {
   sampler?: string;
   noiseSchedule?: string;
   varietyPlus?: boolean;
+  /** Goes into the Seed box, so every image uses it. */
+  seed?: number;
 };
 
 export type ImportPlan = {
@@ -496,7 +498,12 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
   if (usesVariety && !values.varietyPlus) skipped.push("Variety+: V5 doesn't take it, so it's left off.");
 
   if (s.seed !== null) {
-    skipped.push(`Seed ${s.seed}: not imported; type it into Seed to reuse it.`);
+    if (Number.isInteger(s.seed) && s.seed >= 0 && s.seed <= 0xffff_ffff) {
+      values.seed = s.seed;
+      applied.push({ label: "Seed", value: `${s.seed} (every image uses it until you clear Seed)` });
+    } else {
+      skipped.push(`Seed ${s.seed}: outside NovelAI's range, so the seed stays as it is.`);
+    }
   }
 
   return { applied, skipped, values };
