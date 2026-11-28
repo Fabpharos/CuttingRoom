@@ -687,6 +687,7 @@ export default function CharacterCardTab({ active }: { active: boolean }) {
                 rows={4}
                 value={draft.text}
                 data-tags
+                data-character
                 onChange={(e) => setText(e.target.value)}
                 style={textareaStyle}
               />

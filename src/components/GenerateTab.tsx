@@ -269,7 +269,7 @@ function GrowingTextarea({
   maxHeight,
   style,
   ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows: number; maxHeight: number; "data-tags"?: boolean }) {
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows: number; maxHeight: number; "data-tags"?: boolean; "data-character"?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -3168,6 +3168,7 @@ export default function GenerateTab({
               value={c}
               placeholder={`Character ${i + 1}`}
               data-tags
+              data-character
               onChange={(e) => setCharacters((prev) => prev.map((p, j) => (j === i ? e.target.value : p)))}
               onFocus={(e) => (lastFieldRef.current = { field: { character: i, negative: false }, el: e.currentTarget })}
               readOnly={generating}
