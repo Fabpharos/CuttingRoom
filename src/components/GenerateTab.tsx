@@ -836,6 +836,8 @@ export default function GenerateTab({
   const [usedOnly, setUsedOnly] = useState(false);
   const [steps, setSteps] = useState(DEFAULT_STEPS);
   const [scale, setScale] = useState(DEFAULT_SCALE);
+  // Blank (null) is a random seed for each image.
+  const [fixedSeed, setFixedSeed] = useState<number | null>(null);
   const [sampler, setSampler] = useState(DEFAULT_SAMPLER);
   const [noiseSchedule, setNoiseSchedule] = useState(DEFAULT_NOISE_SCHEDULE);
   const [varietyPlus, setVarietyPlus] = useState(false);
@@ -945,6 +947,7 @@ export default function GenerateTab({
         setNegativePrompt(s.negativePrompt);
         setSteps(s.steps);
         setScale(s.scale);
+        setFixedSeed(s.fixedSeed);
         setSampler(s.sampler);
         setNoiseSchedule(s.noiseSchedule);
         setVarietyPlus(s.varietyPlus);
@@ -1006,6 +1009,7 @@ export default function GenerateTab({
         img2imgStrength,
         steps,
         scale,
+        fixedSeed,
         sampler,
         noiseSchedule,
         varietyPlus,
@@ -1051,6 +1055,7 @@ export default function GenerateTab({
     img2imgStrength,
     steps,
     scale,
+    fixedSeed,
     sampler,
     noiseSchedule,
     varietyPlus,
@@ -1471,7 +1476,7 @@ export default function GenerateTab({
     );
     plan.applied.unshift({ label: "Saved prompt", value: saved.name });
     plan.skipped = plan.skipped.filter((x) => !x.startsWith("Seed"));
-    if (s.seed !== null) plan.applied.push({ label: "Seed", value: `${s.seed} (shown in Preview; images still use random seeds unless creep fixes one)` });
+    if (s.seed !== null) plan.applied.push({ label: "Seed", value: `${s.seed} (not set; type it into Seed to reuse it)` });
     setShowSavedPrompts(false);
     setPendingSnapshot(s);
     setImportPlan(plan);
@@ -1908,7 +1913,9 @@ export default function GenerateTab({
     const images: PreviewImage[] = rows.map((row, i) => {
       const rng = imageRng(seedBase, i);
       const batchRandom = Math.floor(seededRng((seedBase ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0)() * 0x1_0000_0000);
-      const seed = row.item?.seed ?? (creep.enabled ? seedAt(creep.seed, i, batchRandom) : batchRandom);
+      // A Remix image's own seed, else creep's, else the Seed field, else random.
+      const base = fixedSeed ?? batchRandom;
+      const seed = row.item?.seed ?? (creep.enabled ? seedAt(creep.seed, i, base) : base);
       const slots = row.slots.map((s, j): Slot => {
         const own = fromRemix ? null : advanceOf(j);
         if (!own || own.mode === "fixed") return s;
@@ -2957,6 +2964,56 @@ export default function GenerateTab({
                   disabled={generating}
                   style={{ accentColor: "var(--accent)" }}
                 />
+              </Field>
+            </div>
+            <div style={{ flex: "0 1 180px" }}>
+              <Field label="Seed">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={fixedSeed ?? ""}
+                    placeholder="Random"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "");
+                      setFixedSeed(digits === "" ? null : Math.min(0xffff_ffff, Number(digits)));
+                    }}
+                    disabled={generating}
+                    title={
+                      creep.enabled && creep.seed.mode !== "random"
+                        ? "Parameter creep sets the seed now (its Seed setting); this is used when that's Random"
+                        : "Every image uses this seed. Leave it empty for a random seed each time."
+                    }
+                    style={{ ...inputStyle, width: 110, fontFamily: "'IBM Plex Mono', monospace" }}
+                  />
+                  {fixedSeed !== null ? (
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (!generating) setFixedSeed(null);
+                      }}
+                      title="Back to a random seed for each image"
+                      style={{ fontSize: 12, fontWeight: 600 }}
+                    >
+                      Random
+                    </a>
+                  ) : (
+                    lastResult && (
+                      <a
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (!generating) setFixedSeed(lastResult.seed);
+                        }}
+                        title={`Use the last image's seed (${lastResult.seed})`}
+                        style={{ fontSize: 12, fontWeight: 600 }}
+                      >
+                        Last
+                      </a>
+                    )
+                  )}
+                </div>
               </Field>
             </div>
           </div>
