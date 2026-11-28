@@ -73,6 +73,8 @@ export type GenerateSettings = {
   img2imgStrength: number;
   steps: number;
   scale: number;
+  /** The seed every image uses, or null for a random one each (parameter creep can still change it). */
+  fixedSeed: number | null;
   sampler: string;
   noiseSchedule: string;
   /** Variety+: skip guidance at high noise levels for more varied images. */
@@ -123,6 +125,7 @@ export const DEFAULT_SETTINGS: GenerateSettings = {
   img2imgStrength: 0.7,
   steps: DEFAULT_STEPS,
   scale: DEFAULT_SCALE,
+  fixedSeed: null,
   sampler: DEFAULT_SAMPLER,
   noiseSchedule: DEFAULT_NOISE_SCHEDULE,
   varietyPlus: false,
@@ -285,6 +288,10 @@ function sanitize(raw: Partial<Record<keyof GenerateSettings, unknown>> & Legacy
     img2imgStrength: clamp(raw.img2imgStrength, 0, 1, d.img2imgStrength),
     steps: Math.round(clamp(raw.steps, 1, MAX_STEPS, d.steps)),
     scale: clamp(raw.scale, 0, MAX_SCALE, d.scale),
+    fixedSeed:
+      typeof raw.fixedSeed === "number" && Number.isInteger(raw.fixedSeed) && raw.fixedSeed >= 0 && raw.fixedSeed <= 0xffff_ffff
+        ? raw.fixedSeed
+        : null,
     sampler: SAMPLERS.some((x) => x.id === raw.sampler) ? (raw.sampler as string) : d.sampler,
     noiseSchedule: NOISE_SCHEDULES.some((x) => x.id === raw.noiseSchedule) ? (raw.noiseSchedule as string) : d.noiseSchedule,
     varietyPlus: raw.varietyPlus === true,

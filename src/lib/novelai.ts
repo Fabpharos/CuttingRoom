@@ -496,7 +496,7 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
   if (usesVariety && !values.varietyPlus) skipped.push("Variety+: V5 doesn't take it, so it's left off.");
 
   if (s.seed !== null) {
-    skipped.push(`Seed ${s.seed}: not imported, since every generation here uses a random seed.`);
+    skipped.push(`Seed ${s.seed}: not imported; type it into Seed to reuse it.`);
   }
 
   return { applied, skipped, values };
