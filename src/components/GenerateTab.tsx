@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -59,6 +59,7 @@ import {
   type VibeInfo,
   type VibeRef,
 } from "../lib/novelai";
+import { adjustWeight, emphasisRuns, WEIGHT_STEP } from "../lib/promptWeight";
 import ConfirmModal from "./ConfirmModal";
 import HelpTip from "./HelpTip";
 import AccountBars from "./AccountBars";
@@ -263,21 +264,46 @@ function imageSize(path: string): Promise<{ width: number; height: number }> {
 }
 
 // A textarea that grows with its text, from `minRows` up to `maxHeight`
-// pixels, then scrolls.
+// pixels, then scrolls. Ctrl + / Ctrl - raise or lower the weight of the
+// selection or the tag or sentence at the cursor, and weighted text is tinted
+// (orange above 1, blue below) by a copy of the text drawn behind it.
 function GrowingTextarea({
   minRows,
   maxHeight,
   style,
+  onKeyDown,
+  onScroll,
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows: number; maxHeight: number; "data-tags"?: boolean; "data-character"?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight + 2, maxHeight)}px`;
+    if (backRef.current) backRef.current.scrollTop = el.scrollTop;
   }, [props.value, minRows, maxHeight, width]);
+  const text = typeof props.value === "string" ? props.value : "";
+  const runs = useMemo(() => emphasisRuns(text), [text]);
+  const weigh = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const up = e.key === "=" || e.key === "+";
+    if (!e.ctrlKey || e.altKey || e.metaKey || (!up && e.key !== "-")) return false;
+    e.preventDefault();
+    const el = e.currentTarget;
+    if (el.readOnly || el.disabled) return true;
+    const edit = adjustWeight(el.value, el.selectionStart, el.selectionEnd, up ? WEIGHT_STEP : -WEIGHT_STEP);
+    if (!edit) return true;
+    // Typed in through the browser so Ctrl+Z undoes it and onChange fires.
+    el.setSelectionRange(edit.from, edit.to);
+    if (!document.execCommand("insertText", false, edit.insert)) {
+      el.setRangeText(edit.insert, edit.from, edit.to);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    el.setSelectionRange(edit.selStart, edit.selEnd);
+    return true;
+  };
   // Rewrapping at a new width changes the height too.
   useEffect(() => {
     const el = ref.current;
@@ -286,7 +312,57 @@ function GrowingTextarea({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return <textarea ref={ref} rows={minRows} {...props} style={{ ...style, resize: "none", overflowY: "auto" }} />;
+  return (
+    <div style={{ position: "relative", display: "flex", flexDirection: "column" }}>
+      <div
+        ref={backRef}
+        aria-hidden
+        style={{
+          ...style,
+          position: "absolute",
+          inset: 0,
+          margin: 0,
+          borderColor: "transparent",
+          color: "transparent",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "break-word",
+          overflow: "hidden",
+          scrollbarGutter: "stable",
+          pointerEvents: "none",
+        }}
+      >
+        {runs.map((r, i) => (
+          <span
+            key={i}
+            style={r.weight === 1 ? undefined : { background: r.weight > 1 ? "var(--weight-up)" : "var(--weight-down)", borderRadius: 3 }}
+          >
+            {r.text}
+          </span>
+        ))}
+        {"​"}
+      </div>
+      <textarea
+        ref={ref}
+        rows={minRows}
+        {...props}
+        onKeyDown={(e) => {
+          if (!weigh(e)) onKeyDown?.(e);
+        }}
+        onScroll={(e) => {
+          if (backRef.current) backRef.current.scrollTop = e.currentTarget.scrollTop;
+          onScroll?.(e);
+        }}
+        style={{
+          ...style,
+          position: "relative",
+          background: "transparent",
+          resize: "none",
+          overflowY: "auto",
+          scrollbarGutter: "stable",
+        }}
+      />
+    </div>
+  );
 }
 
 function Field({ label, children, help }: { label: string; children: React.ReactNode; help?: React.ReactNode }) {
