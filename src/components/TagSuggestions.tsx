@@ -185,7 +185,8 @@ export default function TagSuggestions({ root, active }: { root: React.RefObject
       if (cur && cur.el === el) {
         const n = cur.matches.length;
         const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -MAX_ROWS, PageDown: MAX_ROWS }[e.key];
-        if (step !== undefined) {
+        // Ctrl+Up / Ctrl+Down change a weight instead (GenerateTab).
+        if (step !== undefined && !e.ctrlKey) {
           e.preventDefault();
           setOpen({ ...cur, active: Math.max(0, Math.min(n - 1, cur.active + step)) });
           return;

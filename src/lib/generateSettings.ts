@@ -18,6 +18,9 @@ import {
   DEFAULT_STEPS,
   DEFAULT_SCALE,
   CENTER,
+  DEFAULT_IMPORT_PARTS,
+  parseImportParts,
+  type ImportParts,
   type CharacterPosition,
   type PreciseReference,
 } from "./novelai";
@@ -75,6 +78,8 @@ export type GenerateSettings = {
   scale: number;
   /** The seed every image uses, or null for a random one each (parameter creep can still change it). */
   fixedSeed: number | null;
+  /** What importing an image's settings brings in (the tickboxes in its dialog). */
+  importParts: ImportParts;
   sampler: string;
   noiseSchedule: string;
   /** Variety+: skip guidance at high noise levels for more varied images. */
@@ -126,6 +131,7 @@ export const DEFAULT_SETTINGS: GenerateSettings = {
   steps: DEFAULT_STEPS,
   scale: DEFAULT_SCALE,
   fixedSeed: null,
+  importParts: DEFAULT_IMPORT_PARTS,
   sampler: DEFAULT_SAMPLER,
   noiseSchedule: DEFAULT_NOISE_SCHEDULE,
   varietyPlus: false,
@@ -292,6 +298,7 @@ function sanitize(raw: Partial<Record<keyof GenerateSettings, unknown>> & Legacy
       typeof raw.fixedSeed === "number" && Number.isInteger(raw.fixedSeed) && raw.fixedSeed >= 0 && raw.fixedSeed <= 0xffff_ffff
         ? raw.fixedSeed
         : null,
+    importParts: parseImportParts(raw.importParts),
     sampler: SAMPLERS.some((x) => x.id === raw.sampler) ? (raw.sampler as string) : d.sampler,
     noiseSchedule: NOISE_SCHEDULES.some((x) => x.id === raw.noiseSchedule) ? (raw.noiseSchedule as string) : d.noiseSchedule,
     varietyPlus: raw.varietyPlus === true,

@@ -379,9 +379,38 @@ export type FormValues = {
   seed?: number;
 };
 
+/** The parts of an import the user can tick, as on NovelAI's site. */
+export type ImportPart = "prompt" | "negative" | "characters" | "settings" | "seed";
+export type ImportParts = Record<ImportPart, boolean> & {
+  /** Imported characters go after the current ones instead of replacing them. */
+  append: boolean;
+};
+export const DEFAULT_IMPORT_PARTS: ImportParts = {
+  prompt: true,
+  negative: true,
+  characters: true,
+  append: false,
+  settings: false,
+  seed: false,
+};
+
+export function parseImportParts(raw: unknown): ImportParts {
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const out = { ...DEFAULT_IMPORT_PARTS };
+  for (const k of Object.keys(out) as (keyof ImportParts)[]) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  return out;
+}
+
+/** Which tickbox a skipped-item note belongs to. */
+export function skippedPart(note: string): ImportPart {
+  if (note.startsWith("Characters")) return "characters";
+  if (note.startsWith("Seed")) return "seed";
+  return "settings";
+}
+
 export type ImportPlan = {
   /** What will change, for the confirmation dialog. */
-  applied: { label: string; value: string }[];
+  applied: { label: string; value: string; part?: ImportPart }[];
   /** What can't be applied here, and why. */
   skipped: string[];
   values: FormValues;
@@ -408,18 +437,19 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
 
   if (model) {
     values.model = model.id;
-    applied.push({ label: "Model", value: model.label });
+    applied.push({ label: "Model", value: model.label, part: "settings" });
   } else if (s.model !== null || s.source !== null) {
     skipped.push(
       `Model: ${s.source ?? "unknown"} isn't available here, so the current model is kept.`,
     );
   }
 
-  applied.push({ label: "Prompt", value: shorten(s.prompt) });
-  applied.push({ label: "Undesired content", value: shorten(s.negativePrompt) });
+  applied.push({ label: "Prompt", value: shorten(s.prompt), part: "prompt" });
+  applied.push({ label: "Undesired content", value: shorten(s.negativePrompt), part: "negative" });
   if (s.characters.length > 0) {
     applied.push({
       label: "Characters",
+      part: "characters",
       value: values.characters
         .map((c, i) => {
           const uc = values.characterNegatives[i];
@@ -432,6 +462,7 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
     const positions = values.characterPositions;
     applied.push({
       label: "Character positions",
+      part: "characters",
       value: positions
         ? positions
             .map((p, i) =>
@@ -453,11 +484,11 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
     const sizeIndex = SIZES.findIndex((z) => z.width === s.width && z.height === s.height);
     if (sizeIndex >= 0) {
       values.sizeIndex = sizeIndex;
-      applied.push({ label: "Resolution", value: `${SIZES[sizeIndex].label} ${s.width}×${s.height}` });
+      applied.push({ label: "Resolution", value: `${SIZES[sizeIndex].label} ${s.width}×${s.height}`, part: "settings" });
     } else if (sizeProblem(s.width, s.height) === null) {
       values.sizeIndex = CUSTOM_SIZE;
       values.customSize = { width: s.width, height: s.height };
-      applied.push({ label: "Resolution", value: `Custom ${s.width}×${s.height}` });
+      applied.push({ label: "Resolution", value: `Custom ${s.width}×${s.height}`, part: "settings" });
     } else {
       skipped.push(
         `Resolution: ${s.width}×${s.height} can't be made for free (${sizeProblem(s.width, s.height)}), so the current size is kept.`,
@@ -469,7 +500,7 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
   if (s.steps !== null && fixedSteps === undefined) {
     const steps = Math.min(Math.max(Math.round(s.steps), 1), MAX_STEPS);
     values.steps = steps;
-    applied.push({ label: "Steps", value: String(steps) });
+    applied.push({ label: "Steps", value: String(steps), part: "settings" });
     if (steps !== s.steps) {
       skipped.push(`Steps: ${s.steps} is above the ${MAX_STEPS}-step limit, so it's set to ${steps}.`);
     }
@@ -478,7 +509,7 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
   if (s.scale !== null) {
     const scale = Math.min(Math.max(s.scale, 0), MAX_SCALE);
     values.scale = Math.round(scale * 10) / 10;
-    applied.push({ label: "Guidance", value: String(values.scale) });
+    applied.push({ label: "Guidance", value: String(values.scale), part: "settings" });
     if (scale !== s.scale) {
       skipped.push(`Guidance: ${s.scale} is outside 0–${MAX_SCALE}, so it's set to ${values.scale}.`);
     }
@@ -486,21 +517,21 @@ export function buildImportPlan(s: ImportedSettings, currentModel?: string): Imp
 
   if (s.sampler && SAMPLERS.some((x) => x.id === s.sampler)) {
     values.sampler = s.sampler;
-    applied.push({ label: "Sampler", value: SAMPLERS.find((x) => x.id === s.sampler)!.label });
+    applied.push({ label: "Sampler", value: SAMPLERS.find((x) => x.id === s.sampler)!.label, part: "settings" });
   }
   if (s.noiseSchedule && NOISE_SCHEDULES.some((x) => x.id === s.noiseSchedule)) {
     values.noiseSchedule = s.noiseSchedule;
-    applied.push({ label: "Noise schedule", value: NOISE_SCHEDULES.find((x) => x.id === s.noiseSchedule)!.label });
+    applied.push({ label: "Noise schedule", value: NOISE_SCHEDULES.find((x) => x.id === s.noiseSchedule)!.label, part: "settings" });
   }
   const usesVariety = s.skipCfgAboveSigma !== null && s.skipCfgAboveSigma > 0;
   values.varietyPlus = usesVariety && supportsVarietyPlus(model?.id ?? currentModel ?? "");
-  applied.push({ label: "Variety+", value: values.varietyPlus ? "On" : "Off" });
+  applied.push({ label: "Variety+", value: values.varietyPlus ? "On" : "Off", part: "settings" });
   if (usesVariety && !values.varietyPlus) skipped.push("Variety+: V5 doesn't take it, so it's left off.");
 
   if (s.seed !== null) {
     if (Number.isInteger(s.seed) && s.seed >= 0 && s.seed <= 0xffff_ffff) {
       values.seed = s.seed;
-      applied.push({ label: "Seed", value: `${s.seed} (every image uses it until you clear Seed)` });
+      applied.push({ label: "Seed", value: `${s.seed} (every image uses it until you clear Seed)`, part: "seed" });
     } else {
       skipped.push(`Seed ${s.seed}: outside NovelAI's range, so the seed stays as it is.`);
     }

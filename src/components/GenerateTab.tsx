@@ -12,6 +12,10 @@ import {
   readVibeFile,
   vibeEncodingFor,
   buildImportPlan,
+  DEFAULT_IMPORT_PARTS,
+  skippedPart,
+  type ImportPart,
+  type ImportParts,
   randomSeed,
   fileStemFor,
   MODELS,
@@ -178,15 +182,49 @@ async function loadVibeEntries(saved: SavedVibe[]): Promise<VibeEntry[]> {
 
 // Shows exactly what an import will change and what it has to skip, before
 // anything in the form is overwritten.
+const IMPORT_PART_LABELS: [ImportPart, string][] = [
+  ["prompt", "Prompt"],
+  ["negative", "Undesired content"],
+  ["characters", "Characters"],
+  ["settings", "Settings"],
+  ["seed", "Seed"],
+];
+
+// `parts` null (a saved prompt) brings in everything, without tickboxes.
 function ImportConfirmModal({
   plan,
+  parts,
+  onPartsChange,
+  characterCount,
   onConfirm,
   onCancel,
 }: {
   plan: ImportPlan;
+  parts: ImportParts | null;
+  onPartsChange: (p: ImportParts) => void;
+  characterCount: number;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const on = (part: ImportPart | undefined) => !parts || !part || parts[part];
+  const applied = plan.applied.filter((a) => on(a.part));
+  const skipped = plan.skipped.filter((s) => on(skippedPart(s)));
+  const nothing = parts !== null && !IMPORT_PART_LABELS.some(([k]) => parts[k]);
+  const replaces = parts
+    ? [
+        parts.prompt && "prompt",
+        parts.negative && "undesired content",
+        parts.characters && !parts.append && "characters (with their undesired content)",
+        parts.settings && "model, size, steps, guidance, sampler, schedule and Variety+",
+        parts.seed && "Seed",
+      ].filter(Boolean)
+    : ["prompt", "undesired content", "characters (with their undesired content)"];
+  const sentence =
+    replaces.length > 0 ? `This replaces the current ${replaces.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "";
+  const appendNote =
+    parts?.characters && parts.append
+      ? ` The imported characters go after the ${characterCount} already here.`
+      : "";
   return (
     <div
       onClick={onCancel}
@@ -223,19 +261,57 @@ function ImportConfirmModal({
             marginBottom: 12,
           }}
         >
-          This replaces the current prompt, undesired content and characters (with their undesired content).
+          {nothing ? "Tick what to bring in." : sentence + appendNote}
         </div>
+        {parts && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", marginBottom: 14, fontSize: 13 }}>
+            {IMPORT_PART_LABELS.map(([key, label]) => (
+              <span key={key} style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={parts[key]}
+                    onChange={(e) => onPartsChange({ ...parts, [key]: e.target.checked })}
+                    style={{ accentColor: "var(--accent)" }}
+                  />
+                  {label}
+                </label>
+                {key === "characters" && (
+                  <label
+                    title="Add the imported characters after the ones already here instead of replacing them"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      cursor: "pointer",
+                      color: parts.characters ? "var(--text)" : "var(--muted)",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={parts.append}
+                      disabled={!parts.characters}
+                      onChange={(e) => onPartsChange({ ...parts, append: e.target.checked })}
+                      style={{ accentColor: "var(--accent)" }}
+                    />
+                    Append
+                  </label>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
-          {plan.applied.map((a) => (
+          {applied.map((a) => (
             <div key={a.label} style={{ fontSize: 12.5, fontFamily: "system-ui, sans-serif" }}>
               <span style={{ fontWeight: 700 }}>{a.label}:</span>{" "}
               <span style={{ color: "var(--muted)", wordBreak: "break-word" }}>{a.value}</span>
             </div>
           ))}
         </div>
-        {plan.skipped.length > 0 && (
+        {skipped.length > 0 && (
           <div style={{ ...warningBoxStyle, marginTop: 0, marginBottom: 16, fontSize: 12.5 }}>
-            {plan.skipped.map((s) => (
+            {skipped.map((s) => (
               <div key={s}>{s}</div>
             ))}
           </div>
@@ -244,7 +320,7 @@ function ImportConfirmModal({
           <button onClick={onCancel} style={secondaryButtonStyle}>
             Cancel
           </button>
-          <button onClick={onConfirm} style={primaryButtonStyle}>
+          <button onClick={onConfirm} disabled={nothing} style={{ ...primaryButtonStyle, opacity: nothing ? 0.5 : 1 }}>
             Import
           </button>
         </div>
@@ -264,7 +340,7 @@ function imageSize(path: string): Promise<{ width: number; height: number }> {
 }
 
 // A textarea that grows with its text, from `minRows` up to `maxHeight`
-// pixels, then scrolls. Ctrl + / Ctrl - raise or lower the weight of the
+// pixels, then scrolls. Ctrl+Up / Ctrl+Down raise or lower the weight of the
 // selection or the tag or sentence at the cursor, and weighted text is tinted
 // (orange above 1, blue below) by a copy of the text drawn behind it.
 function GrowingTextarea({
@@ -288,8 +364,8 @@ function GrowingTextarea({
   const text = typeof props.value === "string" ? props.value : "";
   const runs = useMemo(() => emphasisRuns(text), [text]);
   const weigh = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const up = e.key === "=" || e.key === "+";
-    if (!e.ctrlKey || e.altKey || e.metaKey || (!up && e.key !== "-")) return false;
+    const up = e.key === "ArrowUp";
+    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || (!up && e.key !== "ArrowDown")) return false;
     e.preventDefault();
     const el = e.currentTarget;
     if (el.readOnly || el.disabled) return true;
@@ -914,6 +990,9 @@ export default function GenerateTab({
   const [scale, setScale] = useState(DEFAULT_SCALE);
   // Blank (null) is a random seed for each image.
   const [fixedSeed, setFixedSeed] = useState<number | null>(null);
+  const [importParts, setImportParts] = useState<ImportParts>(DEFAULT_IMPORT_PARTS);
+  // A batch whose images would all be the same, waiting on the user.
+  const [sameImages, setSameImages] = useState<{ count: number; seed: number | null; plan: boolean } | null>(null);
   const [sampler, setSampler] = useState(DEFAULT_SAMPLER);
   const [noiseSchedule, setNoiseSchedule] = useState(DEFAULT_NOISE_SCHEDULE);
   const [varietyPlus, setVarietyPlus] = useState(false);
@@ -1024,6 +1103,7 @@ export default function GenerateTab({
         setSteps(s.steps);
         setScale(s.scale);
         setFixedSeed(s.fixedSeed);
+        setImportParts(s.importParts);
         setSampler(s.sampler);
         setNoiseSchedule(s.noiseSchedule);
         setVarietyPlus(s.varietyPlus);
@@ -1086,6 +1166,7 @@ export default function GenerateTab({
         steps,
         scale,
         fixedSeed,
+        importParts,
         sampler,
         noiseSchedule,
         varietyPlus,
@@ -1132,6 +1213,7 @@ export default function GenerateTab({
     steps,
     scale,
     fixedSeed,
+    importParts,
     sampler,
     noiseSchedule,
     varietyPlus,
@@ -1638,29 +1720,65 @@ export default function GenerateTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming]);
 
-  function applyImport(plan: ImportPlan) {
+  /** Brings in the parts of an import that are ticked (`parts`). */
+  function applyImport(plan: ImportPlan, parts: ImportParts) {
     const v = plan.values;
-    if (v.model) setModel(v.model);
-    if (v.sizeIndex !== undefined) setSizeIndex(v.sizeIndex);
-    if (v.customSize) {
-      setCustomWidth(v.customSize.width);
-      setCustomHeight(v.customSize.height);
+    if (parts.settings) {
+      if (v.model) setModel(v.model);
+      if (v.sizeIndex !== undefined) setSizeIndex(v.sizeIndex);
+      if (v.customSize) {
+        setCustomWidth(v.customSize.width);
+        setCustomHeight(v.customSize.height);
+      }
+      if (v.steps !== undefined) setSteps(v.steps);
+      if (v.scale !== undefined) setScale(v.scale);
+      if (v.sampler !== undefined) setSampler(v.sampler);
+      if (v.noiseSchedule !== undefined) setNoiseSchedule(v.noiseSchedule);
+      if (v.varietyPlus !== undefined) setVarietyPlus(v.varietyPlus);
     }
-    if (v.steps !== undefined) setSteps(v.steps);
-    if (v.scale !== undefined) setScale(v.scale);
-    if (v.sampler !== undefined) setSampler(v.sampler);
-    if (v.noiseSchedule !== undefined) setNoiseSchedule(v.noiseSchedule);
-    if (v.varietyPlus !== undefined) setVarietyPlus(v.varietyPlus);
-    if (v.seed !== undefined) setFixedSeed(v.seed);
-    setPrompt(v.prompt);
-    setNegativePrompt(v.negativePrompt);
-    setCharacters(v.characters);
-    setCharacterNegatives(v.characterNegatives);
-    setCharacterCardLinks([]);
-    setCharacterOff([]);
-    setUseCoords(v.characterPositions !== null);
-    setCharacterPositions(v.characterPositions ?? v.characters.map(() => CENTER));
+    if (parts.seed && v.seed !== undefined) setFixedSeed(v.seed);
+    if (parts.prompt) setPrompt(v.prompt);
+    if (parts.negative) setNegativePrompt(v.negativePrompt);
+    if (parts.characters && parts.append) {
+      // After the current characters, as many as the model takes.
+      const max = MODELS.find((m) => m.id === (parts.settings && v.model ? v.model : model))?.maxCharacters ?? maxChars;
+      const room = Math.max(0, max - characters.length);
+      const add = v.characters.slice(0, room);
+      const n = characters.length;
+      setCharacters([...characters, ...add]);
+      setCharacterNegatives([...characters.map((_, i) => characterNegatives[i] ?? ""), ...v.characterNegatives.slice(0, room)]);
+      setCharacterCardLinks((prev) => [...characters.map((_, i) => prev[i] ?? null), ...add.map(() => null)]);
+      setCharacterOff((prev) => [...characters.map((_, i) => prev[i] ?? false), ...add.map(() => false)]);
+      setCharacterPositions((prev) => [
+        ...characters.map((_, i) => prev[i] ?? CENTER),
+        ...add.map((_, i) => v.characterPositions?.[i] ?? CENTER),
+      ]);
+      if (v.characterPositions !== null && add.length > 0) setUseCoords(true);
+      if (add.length < v.characters.length) {
+        setError(`Only ${add.length} of ${v.characters.length} imported characters fit after the ${n} already here.`);
+      }
+    } else if (parts.characters) {
+      setCharacters(v.characters);
+      setCharacterNegatives(v.characterNegatives);
+      setCharacterCardLinks([]);
+      setCharacterOff([]);
+      setUseCoords(v.characterPositions !== null);
+      setCharacterPositions(v.characterPositions ?? v.characters.map(() => CENTER));
+    }
     setImportPlan(null);
+  }
+
+  /**
+   * True when a batch of several images would make the same picture every
+   * time (same seed and nothing that changes between images); the user is
+   * told instead of being charged a quota for copies.
+   */
+  function allSame(requests: GenerateRequest[], plan = false): boolean {
+    if (requests.length < 2) return false;
+    const first = JSON.stringify(requests[0]);
+    if (!requests.every((r) => JSON.stringify(r) === first)) return false;
+    setSameImages({ count: requests.length, seed: requests[0].seed ?? null, plan });
+    return true;
   }
 
   async function chooseVibeFiles() {
@@ -1875,6 +1993,11 @@ export default function GenerateTab({
 
   async function requestGenerate() {
     if (!canGenerate || !status) return;
+    try {
+      if (allSame(buildBatch(false).images.map((img) => img.request))) return;
+    } catch {
+      // runGenerate reports it.
+    }
     if (!(await referencesFound([{ preciseReferences: formReferences }]))) return;
     if (needsConfirm) setConfirmCost("form");
     else void runGenerate();
@@ -2160,6 +2283,7 @@ export default function GenerateTab({
       setError(String(err));
       return;
     }
+    if (allSame(built.images.map((img) => img.request), true)) return;
     if (!(await referencesFound(built.images.map((img) => img.request)))) return;
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -2284,6 +2408,7 @@ export default function GenerateTab({
       setError("Parameter creep stops before the first image; check its range.");
       return;
     }
+    if (!fromRemix && allSame(built.images.map((img) => img.request))) return;
     const requests: GenerateRequest[] = built.images.map((img, i) => ({
       ...img.request,
       fileStem: fileStemFor(img.request.seed, i, batchStart),
@@ -5277,10 +5402,32 @@ export default function GenerateTab({
         />
       )}
 
+      {sameImages && (
+        <ConfirmModal
+          title="These images would all be the same"
+          message={
+            `Nothing was sent. ${sameImages.plan ? "This plan's" : "All"} ${sameImages.count} images would get exactly the same request` +
+            (fixedSeed !== null ? ` (Seed is set to ${fixedSeed} and the prompt doesn't change between images)` : "") +
+            `, so NovelAI would make the same picture ${sameImages.count} times.\n\n` +
+            "Clear Seed for a new seed each image, make 1 image, or add something that changes per image (prompt files, random weights, creep)."
+          }
+          confirmLabel={fixedSeed !== null ? "Use random seeds" : "OK"}
+          cancelLabel={fixedSeed !== null ? "Close" : ""}
+          onConfirm={() => {
+            setFixedSeed(null);
+            setSameImages(null);
+          }}
+          onCancel={() => setSameImages(null)}
+        />
+      )}
+
       {importPlan && (
         <ImportConfirmModal
           plan={importPlan}
-          onConfirm={() => (pendingSnapshot ? applySnapshot(pendingSnapshot) : applyImport(importPlan))}
+          parts={pendingSnapshot ? null : importParts}
+          onPartsChange={setImportParts}
+          characterCount={characters.length}
+          onConfirm={() => (pendingSnapshot ? applySnapshot(pendingSnapshot) : applyImport(importPlan, importParts))}
           onCancel={() => {
             setImportPlan(null);
             setPendingSnapshot(null);
