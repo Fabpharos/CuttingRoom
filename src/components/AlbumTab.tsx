@@ -12,7 +12,7 @@ import {
   formatBytes,
 } from "../lib/nativeOps";
 import FolderPicker from "./FolderPicker";
-import ImageGrid, { type ImageEntry } from "./ImageGrid";
+import ImageGrid, { type FilterMode, type ImageEntry } from "./ImageGrid";
 import ImageViewer from "./ImageViewer";
 import ConfirmModal from "./ConfirmModal";
 import ContextMenu from "./ContextMenu";
@@ -78,9 +78,9 @@ export default function AlbumTab({
   const [isDirty, setIsDirty] = useState(false);
   const [recentFolders, setRecentFolders] = useState<string[]>([]);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const [needsEditFilterOn, setNeedsEditFilterOn] = useState(false);
-  const [favoritesFilterOn, setFavoritesFilterOn] = useState(false);
-  const [deletionFilterOn, setDeletionFilterOn] = useState(false);
+  const [needsEditFilter, setNeedsEditFilter] = useState<FilterMode>("off");
+  const [favoritesFilter, setFavoritesFilter] = useState<FilterMode>("off");
+  const [deletionFilter, setDeletionFilter] = useState<FilterMode>("off");
   const [selectedNames, setSelectedNames] = useState<Set<string>>(new Set());
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   // The photos the delete confirmation is asking about.
@@ -101,14 +101,20 @@ export default function AlbumTab({
   const loadTokenRef = useRef(0);
 
   const visibleImages = useMemo(() => {
-    if (!needsEditFilterOn && !favoritesFilterOn && !deletionFilterOn) return images;
+    // "Only" chips show photos with any of their marks; "hide" chips then
+    // take out photos with any of theirs.
+    const checks: [FilterMode, (name: string) => boolean][] = [
+      [needsEditFilter, (n) => !!tags[n]],
+      [favoritesFilter, (n) => !!favorites[n]],
+      [deletionFilter, (n) => !!deletions[n]],
+    ];
+    const only = checks.filter(([m]) => m === "only").map(([, has]) => has);
+    const hide = checks.filter(([m]) => m === "hide").map(([, has]) => has);
+    if (only.length === 0 && hide.length === 0) return images;
     return images.filter(
-      (img) =>
-        (needsEditFilterOn && tags[img.name]) ||
-        (favoritesFilterOn && favorites[img.name]) ||
-        (deletionFilterOn && deletions[img.name]),
+      (img) => (only.length === 0 || only.some((has) => has(img.name))) && !hide.some((has) => has(img.name)),
     );
-  }, [images, tags, favorites, deletions, needsEditFilterOn, favoritesFilterOn, deletionFilterOn]);
+  }, [images, tags, favorites, deletions, needsEditFilter, favoritesFilter, deletionFilter]);
   const markedCount = images.filter((img) => deletions[img.name]).length;
 
   // Read by keyboard-shortcut and window-close listeners below, which are
@@ -353,9 +359,9 @@ export default function AlbumTab({
     setError(leftoverWarning(entries.map((e) => e.name)));
     setViewerIndex(null);
     setIsDirty(false);
-    setNeedsEditFilterOn(false);
-    setFavoritesFilterOn(false);
-    setDeletionFilterOn(false);
+    setNeedsEditFilter("off");
+    setFavoritesFilter("off");
+    setDeletionFilter("off");
     setSelectedNames(new Set());
     setSelectionAnchor(null);
     await saveAlbum(dir, {
@@ -795,9 +801,9 @@ export default function AlbumTab({
           favorites={favorites}
           deletions={deletions}
           selectedNames={selectedNames}
-          needsEditFilterOn={needsEditFilterOn}
-          favoritesFilterOn={favoritesFilterOn}
-          deletionFilterOn={deletionFilterOn}
+          needsEditFilter={needsEditFilter}
+          favoritesFilter={favoritesFilter}
+          deletionFilter={deletionFilter}
           markedCount={markedCount}
           onChangeFolder={chooseFolder}
           onRefresh={() => void handleRefresh()}
@@ -816,9 +822,9 @@ export default function AlbumTab({
           onSelect={handleSelect}
           onClearSelection={() => setSelectedNames(new Set())}
           onOpenViewer={setViewerIndex}
-          onToggleNeedsEditFilter={() => setNeedsEditFilterOn((v) => !v)}
-          onToggleFavoritesFilter={() => setFavoritesFilterOn((v) => !v)}
-          onToggleDeletionFilter={() => setDeletionFilterOn((v) => !v)}
+          onNeedsEditFilter={setNeedsEditFilter}
+          onFavoritesFilter={setFavoritesFilter}
+          onDeletionFilter={setDeletionFilter}
           onContextMenu={handleContextMenu}
           nameRevertToken={nameRevertToken}
         />
