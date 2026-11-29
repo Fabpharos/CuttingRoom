@@ -18,30 +18,48 @@ export type ImageEntry = {
   src: string;
 };
 
+/** A filter chip's state: off, show only these photos, or hide them. */
+export type FilterMode = "off" | "only" | "hide";
+const NEXT_MODE: Record<FilterMode, FilterMode> = { off: "only", only: "hide", hide: "off" };
+
+// Click cycles off → only → hide → off; right-click goes straight to hide
+// (or back to off).
 function FilterChip({
-  active,
-  onClick,
+  mode,
+  onChange,
   label,
   children,
 }: {
-  active: boolean;
-  onClick: () => void;
+  mode: FilterMode;
+  onChange: (mode: FilterMode) => void;
   label: string;
-  children: ReactNode;
+  children: (color: string, filled: boolean) => ReactNode;
 }) {
+  const color = mode === "only" ? "var(--accent-contrast)" : mode === "hide" ? "var(--accent)" : "var(--muted)";
+  const lower = label.toLowerCase();
   return (
     <button
-      onClick={onClick}
-      title={label}
+      onClick={() => onChange(NEXT_MODE[mode])}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onChange(mode === "hide" ? "off" : "hide");
+      }}
+      title={
+        mode === "off"
+          ? `Click to show only photos marked ${lower}; click twice (or right-click) to hide them`
+          : mode === "only"
+            ? `Showing only photos marked ${lower}. Click to hide them instead`
+            : `Hiding photos marked ${lower}. Click to show everything again`
+      }
       style={{
         display: "flex",
         alignItems: "center",
         gap: 6,
         padding: "5px 12px 5px 9px",
         borderRadius: 999,
-        border: active ? "none" : "1px solid var(--border)",
-        background: active ? "var(--accent)" : "transparent",
-        color: active ? "var(--accent-contrast)" : "var(--muted)",
+        border: mode === "only" ? "1px solid transparent" : mode === "hide" ? "1px dashed var(--accent)" : "1px solid var(--border)",
+        background: mode === "only" ? "var(--accent)" : "transparent",
+        color,
         fontFamily: "'Space Grotesk', sans-serif",
         fontWeight: 600,
         fontSize: 12.5,
@@ -49,8 +67,8 @@ function FilterChip({
         whiteSpace: "nowrap",
       }}
     >
-      {children}
-      {label}
+      {children(color, mode === "only")}
+      {mode === "hide" ? <span>Hide <span style={{ textDecoration: "line-through" }}>{lower}</span></span> : label}
     </button>
   );
 }
@@ -67,9 +85,9 @@ export default function ImageGrid({
   favorites,
   deletions,
   selectedNames,
-  needsEditFilterOn,
-  favoritesFilterOn,
-  deletionFilterOn,
+  needsEditFilter,
+  favoritesFilter,
+  deletionFilter,
   markedCount,
   onChangeFolder,
   onRefresh,
@@ -86,9 +104,9 @@ export default function ImageGrid({
   onSelect,
   onClearSelection,
   onOpenViewer,
-  onToggleNeedsEditFilter,
-  onToggleFavoritesFilter,
-  onToggleDeletionFilter,
+  onNeedsEditFilter,
+  onFavoritesFilter,
+  onDeletionFilter,
   onContextMenu,
   nameRevertToken,
 }: {
@@ -100,9 +118,9 @@ export default function ImageGrid({
   favorites: Record<string, boolean>;
   deletions: Record<string, boolean>;
   selectedNames: Set<string>;
-  needsEditFilterOn: boolean;
-  favoritesFilterOn: boolean;
-  deletionFilterOn: boolean;
+  needsEditFilter: FilterMode;
+  favoritesFilter: FilterMode;
+  deletionFilter: FilterMode;
   /** Photos in the whole album marked for deletion, filtered or not. */
   markedCount: number;
   onChangeFolder: () => void;
@@ -120,9 +138,9 @@ export default function ImageGrid({
   onSelect: (index: number, shiftKey: boolean, ctrlKey: boolean) => void;
   onClearSelection: () => void;
   onOpenViewer: (index: number) => void;
-  onToggleNeedsEditFilter: () => void;
-  onToggleFavoritesFilter: () => void;
-  onToggleDeletionFilter: () => void;
+  onNeedsEditFilter: (mode: FilterMode) => void;
+  onFavoritesFilter: (mode: FilterMode) => void;
+  onDeletionFilter: (mode: FilterMode) => void;
   onContextMenu: (index: number, x: number, y: number) => void;
   nameRevertToken?: number;
 }) {
@@ -205,49 +223,41 @@ export default function ImageGrid({
       />
 
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        <FilterChip
-          active={needsEditFilterOn}
-          onClick={onToggleNeedsEditFilter}
-          label="Needs editing"
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            style={{ stroke: needsEditFilterOn ? "var(--accent-contrast)" : "var(--muted)" }}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
+        <FilterChip mode={needsEditFilter} onChange={onNeedsEditFilter} label="Needs editing">
+          {(color) => (
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              style={{ stroke: color }}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          )}
         </FilterChip>
-        <FilterChip
-          active={favoritesFilterOn}
-          onClick={onToggleFavoritesFilter}
-          label="Favorites"
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill={favoritesFilterOn ? "var(--accent-contrast)" : "none"}
-            style={{ stroke: favoritesFilterOn ? "var(--accent-contrast)" : "var(--muted)" }}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d={HEART_PATH} />
-          </svg>
+        <FilterChip mode={favoritesFilter} onChange={onFavoritesFilter} label="Favorites">
+          {(color, filled) => (
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill={filled ? color : "none"}
+              style={{ stroke: color }}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={HEART_PATH} />
+            </svg>
+          )}
         </FilterChip>
-        <FilterChip
-          active={deletionFilterOn}
-          onClick={onToggleDeletionFilter}
-          label="Marked for deletion"
-        >
-          <TrashIcon color={deletionFilterOn ? "var(--accent-contrast)" : "var(--muted)"} />
+        <FilterChip mode={deletionFilter} onChange={onDeletionFilter} label="Marked for deletion">
+          {(color) => <TrashIcon color={color} />}
         </FilterChip>
         {markedCount > 0 && (
           <button
@@ -278,7 +288,7 @@ export default function ImageGrid({
 
       {images.length === 0 ? (
         <div style={{ fontSize: 13, color: "var(--muted)" }}>
-          {needsEditFilterOn || favoritesFilterOn || deletionFilterOn
+          {[needsEditFilter, favoritesFilter, deletionFilter].some((m) => m !== "off")
             ? "No photos match the active filter."
             : "No images found in this folder."}
         </div>
