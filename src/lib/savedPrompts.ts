@@ -152,10 +152,10 @@ export function artistsForImage(lib: ArtistLibrary, family: ModelFamily, index: 
   return out.map(artistText).join(", ");
 }
 
-/** Puts the artists where `__artists__` is, or at the end of the prompt. */
+/** Puts the artists where `__artists__` is, or at the front of the prompt. */
 export function insertArtists(prompt: string, text: string): string {
   if (/__artists__/i.test(prompt)) return prompt.replace(/__artists__/gi, text);
   if (!text) return prompt;
-  const base = prompt.replace(/[\s,]+$/, "");
-  return base ? `${base}, ${text}` : text;
+  const base = prompt.replace(/^[\s,]+/, "");
+  return base ? `${text}, ${base}` : text;
 }
