@@ -48,7 +48,7 @@ export default function ArtistLibraryCard({
           {value.enabled && <span style={{ fontWeight: 500 }}> · {usable.length} in use</span>}
           <HelpTip
             lines={[
-              { syntax: "__artists__", text: "Where the artists go in the main prompt; without it they're added at the end." },
+              { syntax: "__artists__", text: "Where the artists go in the main prompt; without it they go at the front." },
               { text: "Fixed uses every ticked entry; Random picks K of them per image; Next uses one at a time, a new one every N images." },
               { text: "Entries marked for other models are greyed out and skipped (a V4.5-only artist on V5, say). A style block is a tested mix of weighted tags kept as one entry." },
             ]}
