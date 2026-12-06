@@ -64,6 +64,7 @@ import {
   type VibeRef,
 } from "../lib/novelai";
 import { adjustWeight, emphasisRuns, WEIGHT_STEP } from "../lib/promptWeight";
+import { flashTaskbar, shouldFlash } from "../lib/attention";
 import ConfirmModal from "./ConfirmModal";
 import HelpTip from "./HelpTip";
 import AccountBars from "./AccountBars";
@@ -2376,6 +2377,7 @@ export default function GenerateTab({
         setProgress(null);
       }
     }
+    if (shouldFlash(made, stop === "Cancelled.")) void flashTaskbar();
     const done = start + made;
     const finished = done >= images.length || stop !== null;
     if (made > 0) {
@@ -2476,6 +2478,7 @@ export default function GenerateTab({
       } else if (summary.cancelled) {
         setBatchNotice(`Cancelled after ${made} of ${requests.length}.`);
       }
+      if (shouldFlash(made, summary.cancelled)) void flashTaskbar();
       // Keep the Anlas figure current without disturbing the form.
       getAccountStatus()
         .then((s) => s && setStatus(s))

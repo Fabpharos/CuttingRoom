@@ -339,6 +339,8 @@ const ImageEditor = forwardRef<ImageEditorHandle, Props>(function ImageEditor(
 
   function onPointerDown(e: React.PointerEvent) {
     if (!size || !maskRef.current) return;
+    // Leave a slider or number box, so shortcuts go to the image again.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     const vp = viewportRef.current!;
     if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
       e.preventDefault();
@@ -480,7 +482,10 @@ const ImageEditor = forwardRef<ImageEditorHandle, Props>(function ImageEditor(
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    const arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    // A ticked checkbox keeps the focus but has no use for the arrow keys.
+    const checkbox = t instanceof HTMLInputElement && t.type === "checkbox";
+    if (t && !(arrow && checkbox) && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (confirmOverwrite) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
@@ -507,6 +512,12 @@ const ImageEditor = forwardRef<ImageEditorHandle, Props>(function ImageEditor(
       void save(false);
     } else if (ctrl) {
       return;
+    } else if (arrow) {
+      if (e.altKey || e.shiftKey || busy) return;
+      e.preventDefault();
+      // Not in the middle of a brush stroke, lasso or pan.
+      if (strokeRef.current || lasso || panRef.current) return;
+      (e.key === "ArrowLeft" ? onPrev : onNext)?.();
     } else if (e.key === "Escape") {
       if (lasso) setLasso(null);
       else clearSelection();
@@ -588,10 +599,10 @@ const ImageEditor = forwardRef<ImageEditorHandle, Props>(function ImageEditor(
         <button className="edit-btn" onClick={onBack} title="Back to the folder">
           ← Folder
         </button>
-        <button className="edit-btn" onClick={onPrev ?? undefined} disabled={!onPrev} title="Previous image">
+        <button className="edit-btn" onClick={onPrev ?? undefined} disabled={!onPrev} title="Previous image (Left arrow)">
           ‹
         </button>
-        <button className="edit-btn" onClick={onNext ?? undefined} disabled={!onNext} title="Next image">
+        <button className="edit-btn" onClick={onNext ?? undefined} disabled={!onNext} title="Next image (Right arrow)">
           ›
         </button>
         <div style={{ minWidth: 0, flex: "1 1 160px" }}>
