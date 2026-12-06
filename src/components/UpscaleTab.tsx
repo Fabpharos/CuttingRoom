@@ -14,6 +14,7 @@ import {
   type UpscaledImage,
 } from "../lib/upscale";
 import { revealFilesInExplorer } from "../lib/nativeOps";
+import { flashTaskbar, shouldFlash } from "../lib/attention";
 import ConfirmModal from "./ConfirmModal";
 
 type Source = { path: string; isFolder: boolean };
@@ -189,6 +190,7 @@ export default function UpscaleTab({ active }: { active: boolean }) {
         if (image) setResults((prev) => [...prev, image]);
       });
       next = from + summary.images.length;
+      if (shouldFlash(summary.images.length, summary.cancelled)) void flashTaskbar();
       setSpent((s) => s + summary.anlasSpent);
       // The summary is the full record; progress events only show them sooner.
       setResults((prev) => [...prev, ...summary.images.filter((i) => !prev.some((p) => p.path === i.path))]);

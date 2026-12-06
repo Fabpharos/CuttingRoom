@@ -139,7 +139,7 @@ export default function EditTab({ active, request }: { active: boolean; request:
           onBack={() => guard(() => setCurrent(null))}
           onPrev={index > 0 ? go(index - 1) : null}
           onNext={index >= 0 && index < images.length - 1 ? go(index + 1) : null}
-          active={active}
+          active={active && !pendingLeave}
         />
         {pendingLeave && (
           <ConfirmModal
