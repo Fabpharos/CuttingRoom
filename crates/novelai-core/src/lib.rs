@@ -1586,6 +1586,25 @@ pub async fn scan_for_upscale(path: String, is_folder: bool) -> Result<UpscaleSc
     .map_err(|e| e.to_string())?
 }
 
+/// Checks several chosen files, in natural name order, each listed once.
+pub async fn scan_files_for_upscale(paths: Vec<String>) -> Result<UpscaleScan, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut files: Vec<PathBuf> = Vec::new();
+        for p in paths {
+            let p = PathBuf::from(p);
+            if !files.contains(&p) {
+                files.push(p);
+            }
+        }
+        files.sort_by(|a, b| {
+            natural_cmp(&a.file_name().unwrap_or_default().to_string_lossy(), &b.file_name().unwrap_or_default().to_string_lossy())
+        });
+        scan_paths(&files)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Re-reads and re-checks a file just before sending it, so nothing over the
 /// size limit gets through even if it changed since the scan. Re-encoding as
 /// PNG also keeps the original's metadata from being uploaded.
@@ -2462,6 +2481,30 @@ mod tests {
         assert_eq!(skipped.len(), 2);
         assert!(skipped.iter().any(|(n, r)| n == "big.png" && r.contains("over 1 megapixel")));
         assert!(skipped.iter().any(|(n, r)| n == "broken.png" && r.contains("couldn't read")));
+    }
+
+    #[test]
+    fn scanning_chosen_files_sorts_them_and_drops_repeats() {
+        let dir = std::env::temp_dir().join(format!("novelai-core-scan-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name: &str, w, h| {
+            let p = dir.join(name);
+            image::RgbImage::new(w, h).save_with_format(&p, image::ImageFormat::Png).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let a = save("img10.png", 64, 64);
+        let b = save("img2.png", 64, 64);
+        let big = save("big.png", 1100, 1000);
+        let scan = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(scan_files_for_upscale(vec![a.clone(), big, b.clone(), a.clone()]))
+            .unwrap();
+        let eligible: Vec<_> = scan.eligible.iter().map(|c| c.path.clone()).collect();
+        assert_eq!(eligible, vec![b, a]);
+        assert_eq!(scan.skipped.len(), 1);
+        assert!(scan.skipped[0].reason.contains("over 1 megapixel"));
     }
 
     #[test]
