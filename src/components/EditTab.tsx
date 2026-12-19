@@ -8,6 +8,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { readDir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { isImageFile, naturalCompare } from "../lib/images";
+import { neighbourImage } from "../lib/editedCopies";
 import { getThumbnailUrl, notifyFileChanged } from "../lib/thumbnails";
 import { loadAlbum } from "../lib/albumStore";
 import { DEFAULT_EDIT_SETTINGS, loadEditSettings, saveEditSettings, type EditSettings } from "../lib/editSettings";
@@ -122,10 +123,13 @@ export default function EditTab({ active, request }: { active: boolean; request:
 
   if (!settings) return <div style={{ padding: 24 }} />;
 
-  const index = current ? images.findIndex((i) => i.name === current) : -1;
-
   if (folder && current) {
-    const go = (i: number) => () => guard(() => setCurrent(images[i].name));
+    // Skips copies saved here, so saving one doesn't put it in the way.
+    const names = images.map((i) => i.name);
+    const go = (step: 1 | -1) => {
+      const name = neighbourImage(names, current, step);
+      return name === null ? null : () => guard(() => setCurrent(name));
+    };
     return (
       <>
         <ImageEditor
@@ -137,8 +141,8 @@ export default function EditTab({ active, request }: { active: boolean; request:
           onSettings={updateSettings}
           onSaved={(w, o) => void handleSaved(w, o)}
           onBack={() => guard(() => setCurrent(null))}
-          onPrev={index > 0 ? go(index - 1) : null}
-          onNext={index >= 0 && index < images.length - 1 ? go(index + 1) : null}
+          onPrev={go(-1)}
+          onNext={go(1)}
           active={active && !pendingLeave}
         />
         {pendingLeave && (

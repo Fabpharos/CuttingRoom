@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { getAccountStatus, type AccountStatus } from "../lib/novelai";
 import {
   scanForUpscale,
+  scanFilesForUpscale,
   upscaleBatch,
   cancelUpscale,
   loadUpscaleOutputDir,
@@ -17,7 +18,8 @@ import { revealFilesInExplorer } from "../lib/nativeOps";
 import { flashTaskbar, shouldFlash } from "../lib/attention";
 import ConfirmModal from "./ConfirmModal";
 
-type Source = { path: string; isFolder: boolean };
+/** A folder, or one or more chosen files. */
+type Source = { paths: string[]; isFolder: boolean };
 type AccountPhase = "unchecked" | "checking" | "loggedOut" | "loggedIn";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -135,21 +137,22 @@ export default function UpscaleTab({ active }: { active: boolean }) {
         ? { directory: true, multiple: false }
         : {
             directory: false,
-            multiple: false,
+            multiple: true,
             filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }],
           },
     );
-    if (typeof picked !== "string") return;
+    const paths = typeof picked === "string" ? [picked] : Array.isArray(picked) ? picked : [];
+    if (paths.length === 0) return;
     setError(null);
     setNotice(null);
-    setSource({ path: picked, isFolder });
+    setSource({ paths, isFolder });
     setScan(null);
     setPosition(0);
     setResults([]);
     setSpent(0);
     setScanning(true);
     try {
-      setScan(await scanForUpscale(picked, isFolder));
+      setScan(isFolder ? await scanForUpscale(paths[0], true) : await scanFilesForUpscale(paths));
     } catch (err) {
       setError(String(err));
     } finally {
@@ -306,11 +309,15 @@ export default function UpscaleTab({ active }: { active: boolean }) {
       <div style={{ ...cardStyle, marginTop: 16, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ ...cardTitleStyle, marginBottom: 0 }}>IMAGES</div>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <span style={{ ...monoStyle, flex: 1, minWidth: 0, color: source ? "var(--text)" : "var(--muted)" }} title={source?.path}>
-            {source ? source.path : "No file or folder chosen"}
+          <span style={{ ...monoStyle, flex: 1, minWidth: 0, color: source ? "var(--text)" : "var(--muted)" }} title={source?.paths.join("\n")}>
+            {!source
+              ? "No files or folder chosen"
+              : source.paths.length === 1
+                ? source.paths[0]
+                : `${source.paths.length} files in ${source.paths[0].replace(/[\\/][^\\/]*$/, "")}`}
           </span>
           <button onClick={() => void chooseSource(false)} disabled={running} style={secondaryButtonStyle}>
-            Choose file…
+            Choose files…
           </button>
           <button onClick={() => void chooseSource(true)} disabled={running} style={secondaryButtonStyle}>
             Choose folder…

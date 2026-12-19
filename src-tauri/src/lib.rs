@@ -432,6 +432,11 @@ async fn nai_scan_upscale(path: String, is_folder: bool) -> Result<novelai::Upsc
 }
 
 #[tauri::command]
+async fn nai_scan_upscale_files(paths: Vec<String>) -> Result<novelai::UpscaleScan, String> {
+    novelai::scan_files_for_upscale(paths).await
+}
+
+#[tauri::command]
 async fn nai_upscale_batch(
     app: tauri::AppHandle,
     run_id: String,
@@ -551,6 +556,7 @@ pub fn run() {
             nai_read_prompt_file,
             nai_read_vibe_file,
             nai_scan_upscale,
+            nai_scan_upscale_files,
             nai_upscale_batch,
             wildcards_dir,
             library_read,

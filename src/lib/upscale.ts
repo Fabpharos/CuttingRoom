@@ -18,6 +18,11 @@ export async function scanForUpscale(path: string, isFolder: boolean): Promise<U
   return invoke("nai_scan_upscale", { path, isFolder });
 }
 
+/** Checks the chosen files, sorted by name, each once. */
+export async function scanFilesForUpscale(paths: string[]): Promise<UpscaleScan> {
+  return invoke("nai_scan_upscale_files", { paths });
+}
+
 export type UpscaledImage = { source: string; path: string };
 
 export type UpscaleProgress = {
